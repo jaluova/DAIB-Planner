@@ -4,11 +4,13 @@
   <arg name="bridge_config"
        default="$(find daib_ego_bridge)/config/bridge.yaml"/>
 
-  <arg name="odom_topic" default="/daib_slam/odom"/>
+  <arg name="odom_topic" default="/daib_slam/imu_odom"/>
   <arg name="cloud_topic" default="/daib_explorer/planning_cloud"/>
   <arg name="planner_goal_topic" default="/daib_ego/goal"/>
   <arg name="position_cmd_topic" default="/daib_ego/position_cmd"/>
   <arg name="world_frame" default="camera_init"/>
+  <arg name="odom_timeout_s" default="0.3"/>
+  <arg name="cloud_timeout_s" default="0.5"/>
 
   <!-- Resource-constrained defaults for the RK3588 single-UAV stage. -->
   <arg name="map_size_x" default="80.0"/>
@@ -58,12 +60,16 @@
     <param name="fsm/realworld_experiment" value="false" type="bool"/>
     <param name="fsm/fail_safe" value="true" type="bool"/>
     <param name="fsm/waypoint_num" value="0" type="int"/>
+    <!-- DAIB-Explorer publishes a true 3D frontier goal. -->
     <param name="fsm/manual_goal_use_message_z" value="true" type="bool"/>
+    <param name="fsm/manual_goal_use_current_z" value="false" type="bool"/>
     <param name="fsm/manual_goal_min_z" value="-2.5" type="double"/>
     <param name="fsm/manual_goal_max_z" value="4.5" type="double"/>
     <param name="fsm/manual_goal_max_age_s" value="15.0" type="double"/>
     <param name="fsm/manual_goal_max_future_skew_s"
            value="0.5" type="double"/>
+    <param name="fsm/odom_timeout_s"
+           value="$(arg odom_timeout_s)" type="double"/>
     <!-- Bound CPU/log load when the local map temporarily blocks replanning. -->
     <param name="fsm/replan_failure_backoff_s" value="0.2" type="double"/>
     <param name="fsm/initial_plan_trials" value="3" type="int"/>
@@ -112,7 +118,8 @@
     <param name="grid_map/frame_id"
            value="$(arg world_frame)" type="string"/>
     <param name="grid_map/pose_type" value="2" type="int"/>
-    <param name="grid_map/cloud_timeout" value="1.0" type="double"/>
+    <param name="grid_map/cloud_timeout"
+           value="$(arg cloud_timeout_s)" type="double"/>
     <param name="grid_map/fail_on_cloud_timeout" value="true" type="bool"/>
     <param name="grid_map/odom_depth_timeout" value="1.0" type="double"/>
     <param name="grid_map/show_occ_time" value="false" type="bool"/>

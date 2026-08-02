@@ -63,11 +63,13 @@ namespace ego_planner
     bool flag_realworld_experiment_;
     bool enable_fail_safe_;
     bool manual_goal_use_message_z_;
+    bool manual_goal_use_current_z_;
     double manual_goal_altitude_;
     double manual_goal_min_z_;
     double manual_goal_max_z_;
     double manual_goal_max_age_s_;
     double manual_goal_max_future_skew_s_;
+    double odom_timeout_s_;
     double replan_failure_backoff_s_;
     double replan_from_odom_position_error_m_;
     double replan_from_odom_velocity_error_mps_;
@@ -85,6 +87,7 @@ namespace ego_planner
     Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_; // odometry state
     Eigen::Quaterniond odom_orient_;
     ros::Time odom_stamp_;
+    ros::WallTime odom_last_receive_wall_time_;
     ros::WallTime next_plan_attempt_wall_time_;
 
     Eigen::Vector3d init_pt_, start_pt_, start_vel_, start_acc_, start_yaw_; // start state
@@ -117,6 +120,7 @@ namespace ego_planner
     void readGivenWps();
     void planNextWaypoint(const Eigen::Vector3d next_wp);
     void getLocalTarget();
+    bool hasFreshOdom() const;
 
     /* ROS functions */
     void execFSMCallback(const ros::TimerEvent &e);

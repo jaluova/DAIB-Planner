@@ -2,6 +2,7 @@
 #include <plan_manage/ego_replan_fsm.h>
 
 #include <cmath>
+#include <limits>
 
 namespace ego_planner
 {
@@ -14,6 +15,7 @@ namespace ego_planner
     have_target_ = false;
     have_odom_ = false;
     have_recv_pre_agent_ = false;
+    flag_escape_emergency_ = false;
 
     /*  fsm param  */
     nh.param("fsm/flight_type", target_type_, -1);
@@ -26,12 +28,15 @@ namespace ego_planner
     nh.param("fsm/fail_safe", enable_fail_safe_, true);
     nh.param("fsm/manual_goal_use_message_z",
              manual_goal_use_message_z_, false);
+    nh.param("fsm/manual_goal_use_current_z",
+             manual_goal_use_current_z_, false);
     nh.param("fsm/manual_goal_altitude", manual_goal_altitude_, 1.0);
     nh.param("fsm/manual_goal_min_z", manual_goal_min_z_, -1000.0);
     nh.param("fsm/manual_goal_max_z", manual_goal_max_z_, 1000.0);
     nh.param("fsm/manual_goal_max_age_s", manual_goal_max_age_s_, 0.0);
     nh.param("fsm/manual_goal_max_future_skew_s",
              manual_goal_max_future_skew_s_, 0.5);
+    nh.param("fsm/odom_timeout_s", odom_timeout_s_, 0.3);
     nh.param("fsm/replan_failure_backoff_s",
              replan_failure_backoff_s_, 0.2);
     nh.param("fsm/replan_from_odom_position_error_m",
@@ -49,6 +54,7 @@ namespace ego_planner
                           manual_goal_expected_frame_, "");
     manual_goal_max_future_skew_s_ =
         std::max(0.0, manual_goal_max_future_skew_s_);
+    odom_timeout_s_ = std::max(0.0, odom_timeout_s_);
     replan_failure_backoff_s_ = std::max(0.0, replan_failure_backoff_s_);
     replan_from_odom_position_error_m_ =
         std::max(0.0, replan_from_odom_position_error_m_);
@@ -257,9 +263,9 @@ namespace ego_planner
 
   void EGOReplanFSM::waypointCallback(const geometry_msgs::PoseStampedPtr &msg)
   {
-    if (!have_odom_)
+    if (!hasFreshOdom())
     {
-      ROS_WARN_THROTTLE(1.0, "Reject goal: odometry is not ready.");
+      ROS_WARN_THROTTLE(1.0, "Reject goal: fresh odometry is not available.");
       return;
     }
     if (!manual_goal_expected_frame_.empty() &&
@@ -295,7 +301,9 @@ namespace ego_planner
 
     const double goal_z = manual_goal_use_message_z_
                               ? msg->pose.position.z
-                              : manual_goal_altitude_;
+                              : (manual_goal_use_current_z_
+                                     ? odom_pos_(2)
+                                     : manual_goal_altitude_);
     if (!std::isfinite(msg->pose.position.x) ||
         !std::isfinite(msg->pose.position.y) ||
         !std::isfinite(goal_z) ||
@@ -319,6 +327,19 @@ namespace ego_planner
 
   void EGOReplanFSM::odometryCallback(const nav_msgs::OdometryConstPtr &msg)
   {
+    const geometry_msgs::Point &position = msg->pose.pose.position;
+    const geometry_msgs::Quaternion &orientation = msg->pose.pose.orientation;
+    const geometry_msgs::Vector3 &velocity = msg->twist.twist.linear;
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(position.z) || !std::isfinite(orientation.x) ||
+        !std::isfinite(orientation.y) || !std::isfinite(orientation.z) ||
+        !std::isfinite(orientation.w) || !std::isfinite(velocity.x) ||
+        !std::isfinite(velocity.y) || !std::isfinite(velocity.z))
+    {
+      ROS_ERROR_THROTTLE(1.0, "Reject non-finite odometry state.");
+      return;
+    }
+
     odom_stamp_ = msg->header.stamp;
     odom_pos_(0) = msg->pose.pose.position.x;
     odom_pos_(1) = msg->pose.pose.position.y;
@@ -336,6 +357,16 @@ namespace ego_planner
     odom_orient_.z() = msg->pose.pose.orientation.z;
 
     have_odom_ = true;
+    odom_last_receive_wall_time_ = ros::WallTime::now();
+  }
+
+  bool EGOReplanFSM::hasFreshOdom() const
+  {
+    return have_odom_ &&
+           (odom_timeout_s_ <= 0.0 ||
+            (!odom_last_receive_wall_time_.isZero() &&
+             (ros::WallTime::now() - odom_last_receive_wall_time_).toSec() <=
+                 odom_timeout_s_));
   }
 
   void EGOReplanFSM::BroadcastBsplineCallback(const traj_utils::BsplinePtr &msg)
@@ -528,12 +559,28 @@ namespace ego_planner
   {
     exec_timer_.stop(); // To avoid blockage
 
+    const bool odom_fresh = hasFreshOdom();
+    if (!odom_fresh && exec_state_ != INIT && exec_state_ != WAIT_TARGET &&
+        exec_state_ != EMERGENCY_STOP)
+    {
+      const double age = odom_last_receive_wall_time_.isZero()
+                             ? std::numeric_limits<double>::infinity()
+                             : (ros::WallTime::now() -
+                                odom_last_receive_wall_time_).toSec();
+      ROS_ERROR_THROTTLE(
+          1.0, "Odometry lost for %.3f s; publishing an emergency stop "
+               "trajectory and requiring a planner restart.", age);
+      enable_fail_safe_ = false;
+      flag_escape_emergency_ = true;
+      changeFSMExecState(EMERGENCY_STOP, "ODOM_WATCHDOG");
+    }
+
     static int fsm_num = 0;
     fsm_num++;
     if (fsm_num == 100)
     {
       printFSMExecState();
-      if (!have_odom_)
+      if (!odom_fresh)
         cout << "no odom." << endl;
       if (!have_target_)
         cout << "wait for goal or trigger." << endl;
@@ -544,7 +591,7 @@ namespace ego_planner
     {
     case INIT:
     {
-      if (!have_odom_)
+      if (!odom_fresh)
       {
         goto force_return;
         // return;
@@ -555,7 +602,7 @@ namespace ego_planner
 
     case WAIT_TARGET:
     {
-      if (!have_target_ || !have_trigger_)
+      if (!odom_fresh || !have_target_ || !have_trigger_)
         goto force_return;
       // return;
       else
@@ -580,7 +627,7 @@ namespace ego_planner
       // cout << "id=" << planner_manager_->pp_.drone_id << " have_recv_pre_agent_=" << have_recv_pre_agent_ << endl;
       if (planner_manager_->pp_.drone_id <= 0 || (planner_manager_->pp_.drone_id >= 1 && have_recv_pre_agent_))
       {
-        if (have_odom_ && have_target_ && have_trigger_)
+        if (odom_fresh && have_target_ && have_trigger_)
         {
           bool success = planFromGlobalTraj(initial_plan_trials_);
           if (success)
