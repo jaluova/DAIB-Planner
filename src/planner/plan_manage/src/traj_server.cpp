@@ -5,6 +5,7 @@
 #include "geometry_msgs/Pose.h"
 #include "std_msgs/Empty.h"
 #include "visualization_msgs/Marker.h"
+#include <cmath>
 #include <ros/ros.h>
 #include <string>
 
@@ -27,6 +28,7 @@ int traj_id_;
 // yaw control
 double last_yaw_, last_yaw_dot_;
 double time_forward_;
+double max_yaw_rate_;
 std::string command_frame_id_;
 
 void bsplineCallback(traj_utils::BsplineConstPtr msg)
@@ -76,7 +78,6 @@ void bsplineCallback(traj_utils::BsplineConstPtr msg)
 std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros::Time &time_now, ros::Time &time_last)
 {
   constexpr double PI = 3.1415926;
-  constexpr double YAW_DOT_MAX_PER_SEC = PI;
   // constexpr double YAW_DOT_DOT_MAX_PER_SEC = PI;
   std::pair<double, double> yaw_yawdot(0, 0);
   double yaw = 0;
@@ -84,7 +85,7 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros:
 
   Eigen::Vector3d dir = t_cur + time_forward_ <= traj_duration_ ? traj_[0].evaluateDeBoorT(t_cur + time_forward_) - pos : traj_[0].evaluateDeBoorT(traj_duration_) - pos;
   double yaw_temp = dir.norm() > 0.1 ? atan2(dir(1), dir(0)) : last_yaw_;
-  double max_yaw_change = YAW_DOT_MAX_PER_SEC * (time_now - time_last).toSec();
+  double max_yaw_change = max_yaw_rate_ * (time_now - time_last).toSec();
   if (yaw_temp - last_yaw_ > PI)
   {
     if (yaw_temp - last_yaw_ - 2 * PI < -max_yaw_change)
@@ -93,13 +94,13 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros:
       if (yaw < -PI)
         yaw += 2 * PI;
 
-      yawdot = -YAW_DOT_MAX_PER_SEC;
+      yawdot = -max_yaw_rate_;
     }
     else
     {
       yaw = yaw_temp;
       if (yaw - last_yaw_ > PI)
-        yawdot = -YAW_DOT_MAX_PER_SEC;
+        yawdot = -max_yaw_rate_;
       else
         yawdot = (yaw_temp - last_yaw_) / (time_now - time_last).toSec();
     }
@@ -112,13 +113,13 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros:
       if (yaw > PI)
         yaw -= 2 * PI;
 
-      yawdot = YAW_DOT_MAX_PER_SEC;
+      yawdot = max_yaw_rate_;
     }
     else
     {
       yaw = yaw_temp;
       if (yaw - last_yaw_ < -PI)
-        yawdot = YAW_DOT_MAX_PER_SEC;
+        yawdot = max_yaw_rate_;
       else
         yawdot = (yaw_temp - last_yaw_) / (time_now - time_last).toSec();
     }
@@ -131,7 +132,7 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros:
       if (yaw < -PI)
         yaw += 2 * PI;
 
-      yawdot = -YAW_DOT_MAX_PER_SEC;
+      yawdot = -max_yaw_rate_;
     }
     else if (yaw_temp - last_yaw_ > max_yaw_change)
     {
@@ -139,15 +140,15 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, ros:
       if (yaw > PI)
         yaw -= 2 * PI;
 
-      yawdot = YAW_DOT_MAX_PER_SEC;
+      yawdot = max_yaw_rate_;
     }
     else
     {
       yaw = yaw_temp;
       if (yaw - last_yaw_ > PI)
-        yawdot = -YAW_DOT_MAX_PER_SEC;
+        yawdot = -max_yaw_rate_;
       else if (yaw - last_yaw_ < -PI)
-        yawdot = YAW_DOT_MAX_PER_SEC;
+        yawdot = max_yaw_rate_;
       else
         yawdot = (yaw_temp - last_yaw_) / (time_now - time_last).toSec();
     }
@@ -266,13 +267,19 @@ int main(int argc, char **argv)
   cmd.kv[2] = vel_gain[2];
 
   nh.param("traj_server/time_forward", time_forward_, -1.0);
+  nh.param("traj_server/max_yaw_rate", max_yaw_rate_, 0.35);
+  if (!std::isfinite(max_yaw_rate_) || max_yaw_rate_ <= 0.0)
+  {
+    ROS_WARN("[Traj server]: invalid max_yaw_rate; using 0.35 rad/s.");
+    max_yaw_rate_ = 0.35;
+  }
   nh.param<std::string>("traj_server/frame_id", command_frame_id_, "world");
   last_yaw_ = 0.0;
   last_yaw_dot_ = 0.0;
 
   ros::Duration(1.0).sleep();
 
-  ROS_WARN("[Traj server]: ready.");
+  ROS_WARN("[Traj server]: ready, max yaw rate %.3f rad/s.", max_yaw_rate_);
 
   ros::spin();
 

@@ -14,6 +14,7 @@ namespace ego_planner
     next_plan_attempt_wall_time_ = ros::WallTime();
     have_target_ = false;
     have_odom_ = false;
+    have_last_valid_planning_odom_ = false;
     have_recv_pre_agent_ = false;
     flag_escape_emergency_ = false;
 
@@ -49,6 +50,11 @@ namespace ego_planner
              active_traj_sample_dt_s_, 0.05);
     nh.param("visualization/show_global_reference",
              show_global_reference_, false);
+    nh.param("fsm/require_planning_input_valid",
+             require_planning_input_valid_, false);
+    nh.param<std::string>("fsm/planning_input_valid_topic",
+                          planning_input_valid_topic_,
+                          "/daib_px4/planning_input_valid");
     nh.param("fsm/initial_plan_trials", initial_plan_trials_, 3);
     nh.param<std::string>("fsm/manual_goal_expected_frame",
                           manual_goal_expected_frame_, "");
@@ -97,6 +103,13 @@ namespace ego_planner
         << replan_from_odom_velocity_error_mps_ << " m/s");
 
     odom_sub_ = nh.subscribe("odom_world", 1, &EGOReplanFSM::odometryCallback, this);
+    if (require_planning_input_valid_)
+    {
+      planning_input_valid_sub_ = nh.subscribe(
+          planning_input_valid_topic_, 1,
+          &EGOReplanFSM::planningInputValidCallback, this,
+          ros::TransportHints().tcpNoDelay());
+    }
 
     if (planner_manager_->pp_.drone_id >= 1)
     {
@@ -263,6 +276,12 @@ namespace ego_planner
 
   void EGOReplanFSM::waypointCallback(const geometry_msgs::PoseStampedPtr &msg)
   {
+    if (!planningInputReady())
+    {
+      ROS_ERROR_THROTTLE(
+          1.0, "Reject goal: planning input is not valid or is fault-latched.");
+      return;
+    }
     if (!hasFreshOdom())
     {
       ROS_WARN_THROTTLE(1.0, "Reject goal: fresh odometry is not available.");
@@ -367,6 +386,41 @@ namespace ego_planner
             (!odom_last_receive_wall_time_.isZero() &&
              (ros::WallTime::now() - odom_last_receive_wall_time_).toSec() <=
                  odom_timeout_s_));
+  }
+
+  bool EGOReplanFSM::planningInputReady() const
+  {
+    return !require_planning_input_valid_ || planning_safety_latch_.isReady();
+  }
+
+  void EGOReplanFSM::planningInputValidCallback(
+      const std_msgs::BoolConstPtr &msg)
+  {
+    planning_safety_latch_.observeInput(msg->data);
+    if (msg->data && !planning_safety_latch_.isLatched() && have_odom_)
+    {
+      last_valid_planning_odom_pos_ = odom_pos_;
+      have_last_valid_planning_odom_ = true;
+    }
+    if (planning_safety_latch_.isLatched())
+      latchPlanningFault("PLANNING_INPUT");
+  }
+
+  void EGOReplanFSM::latchPlanningFault(const std::string &reason)
+  {
+    planning_safety_latch_.latch();
+    enable_fail_safe_ = false;
+    have_target_ = false;
+    have_trigger_ = false;
+    have_new_target_ = false;
+    emergency_stop_pos_ = have_last_valid_planning_odom_
+                              ? last_valid_planning_odom_pos_
+                              : odom_pos_;
+    next_plan_attempt_wall_time_ = ros::WallTime();
+    visualization_->clearTrajectoryMarkers();
+    active_traj_visible_ = false;
+    if (exec_state_ != EMERGENCY_STOP)
+      changeFSMExecState(EMERGENCY_STOP, reason);
   }
 
   void EGOReplanFSM::BroadcastBsplineCallback(const traj_utils::BsplinePtr &msg)
@@ -532,6 +586,13 @@ namespace ego_planner
   void EGOReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call)
   {
 
+    if (planning_safety_latch_.isLatched() && new_state != EMERGENCY_STOP)
+    {
+      ROS_ERROR_THROTTLE(
+          1.0, "Planner fault is latched; restart EGO before leaving emergency stop.");
+      return;
+    }
+
     if (new_state == exec_state_)
       continously_called_times_++;
     else
@@ -560,7 +621,7 @@ namespace ego_planner
     exec_timer_.stop(); // To avoid blockage
 
     const bool odom_fresh = hasFreshOdom();
-    if (!odom_fresh && exec_state_ != INIT && exec_state_ != WAIT_TARGET &&
+    if (!odom_fresh && have_odom_ && exec_state_ != INIT &&
         exec_state_ != EMERGENCY_STOP)
     {
       const double age = odom_last_receive_wall_time_.isZero()
@@ -570,9 +631,7 @@ namespace ego_planner
       ROS_ERROR_THROTTLE(
           1.0, "Odometry lost for %.3f s; publishing an emergency stop "
                "trajectory and requiring a planner restart.", age);
-      enable_fail_safe_ = false;
-      flag_escape_emergency_ = true;
-      changeFSMExecState(EMERGENCY_STOP, "ODOM_WATCHDOG");
+      latchPlanningFault("ODOM_WATCHDOG");
     }
 
     static int fsm_num = 0;
@@ -761,6 +820,14 @@ namespace ego_planner
     case EMERGENCY_STOP:
     {
 
+      if (planning_safety_latch_.isLatched())
+      {
+        if (planning_safety_latch_.claimEmergencyStopPublication())
+          callEmergencyStop(emergency_stop_pos_);
+        flag_escape_emergency_ = false;
+        break;
+      }
+
       if (flag_escape_emergency_) // Avoiding repeated calls
       {
         callEmergencyStop(odom_pos_);
@@ -914,16 +981,22 @@ namespace ego_planner
     LocalTrajData *info = &planner_manager_->local_data_;
     auto map = planner_manager_->grid_map_;
 
-    if (exec_state_ == WAIT_TARGET || info->start_time_.toSec() < 1e-5)
-      return;
-
     /* ---------- check lost of depth ---------- */
     if (map->getOdomDepthTimeout())
     {
-      ROS_ERROR("Depth Lost! EMERGENCY_STOP");
-      enable_fail_safe_ = false;
-      changeFSMExecState(EMERGENCY_STOP, "SAFETY");
+      const bool input_was_armed =
+          !require_planning_input_valid_ ||
+          planning_safety_latch_.hasSeenValidInput();
+      if (input_was_armed && have_odom_)
+      {
+        ROS_ERROR("Planning cloud lost! Latching EMERGENCY_STOP.");
+        latchPlanningFault("CLOUD_WATCHDOG");
+      }
     }
+
+    if (exec_state_ == WAIT_TARGET || exec_state_ == EMERGENCY_STOP ||
+        info->start_time_.toSec() < 1e-5)
+      return;
 
     /* ---------- check trajectory ---------- */
     constexpr double time_step = 0.01;
@@ -972,6 +1045,7 @@ namespace ego_planner
           if (t - t_cur < emergency_time_) // 0.8s of emergency time
           {
             ROS_WARN("Suddenly discovered obstacles. emergency stop! time=%f", t - t_cur);
+            flag_escape_emergency_ = true;
             changeFSMExecState(EMERGENCY_STOP, "SAFETY");
           }
           else

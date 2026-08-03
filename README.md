@@ -28,7 +28,7 @@ roslaunch ego_planner daib_single_uav.launch
 ```
 
 This launch does not start the simulator, RViz or PX4. The position command is
-the boundary for a later controller/offboard adapter.
+the boundary for a trajectory controller.
 
 The DAIB launch visualizes a 10 Hz sampled future B-spline in `camera_init`,
 clears obsolete RViz markers, and re-anchors replanning to FAST-LIVO2 odometry

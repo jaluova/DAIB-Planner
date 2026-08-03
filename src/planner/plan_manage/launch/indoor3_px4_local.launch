@@ -1,0 +1,40 @@
+<launch>
+  <!-- Formal reliable local-planning entry point for Indoor3. FAST-LIVO2 is
+       obstacle sensing only; PX4 map odometry is the planning/control frame. -->
+  <arg name="use_sim_time" default="true"/>
+  <arg name="slam_rviz" default="false"/>
+  <arg name="ego_rviz" default="true"/>
+  <arg name="img_en" default="0"/>
+  <arg name="max_vel" default="0.3"/>
+  <arg name="max_acc" default="0.5"/>
+  <arg name="odom_timeout_s" default="0.20"/>
+  <arg name="cloud_timeout_s" default="0.20"/>
+  <arg name="traj_server_pose_cmd_topic"
+       default="/daib_ego/pose_cmd_unused"/>
+
+  <include file="$(find fast_livo)/launch/mapping_avia_sim.launch">
+    <arg name="rviz" value="$(arg slam_rviz)"/>
+    <arg name="use_sim_time" value="$(arg use_sim_time)"/>
+    <arg name="img_en" value="$(arg img_en)"/>
+  </include>
+
+  <include file="$(find daib_ego_bridge)/launch/planning_cloud_px4_bridge.launch"/>
+
+  <include file="$(find ego_planner)/launch/daib_manual.launch">
+    <arg name="use_sim_time" value="$(arg use_sim_time)"/>
+    <arg name="run_rviz" value="$(arg ego_rviz)"/>
+    <arg name="odom_topic"
+         value="/iris_0/mavros/local_position/odom"/>
+    <arg name="cloud_topic" value="/daib_px4/planning_cloud"/>
+    <arg name="world_frame" value="map"/>
+    <arg name="planning_input_valid_topic"
+         value="/daib_px4/planning_input_valid"/>
+    <arg name="require_planning_input_valid" value="true"/>
+    <arg name="traj_server_pose_cmd_topic"
+         value="$(arg traj_server_pose_cmd_topic)"/>
+    <arg name="max_vel" value="$(arg max_vel)"/>
+    <arg name="max_acc" value="$(arg max_acc)"/>
+    <arg name="odom_timeout_s" value="$(arg odom_timeout_s)"/>
+    <arg name="cloud_timeout_s" value="$(arg cloud_timeout_s)"/>
+  </include>
+</launch>

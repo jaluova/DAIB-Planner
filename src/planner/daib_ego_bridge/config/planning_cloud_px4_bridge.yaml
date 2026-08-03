@@ -1,0 +1,23 @@
+cloud_topic: /daib_slam/planning_cloud_lidar
+odom_topic: /iris_0/mavros/local_position/odom
+output_cloud_topic: /daib_px4/planning_cloud
+valid_topic: /daib_px4/planning_input_valid
+state_topic: /daib_px4/planning_input_state
+
+lidar_frame: laser_livox
+map_frame: map
+base_frame: base_link
+
+odom_cache_duration_s: 2.0
+max_odom_interval_s: 0.15
+cloud_wait_timeout_s: 0.20
+stale_input_timeout_s: 0.20
+max_position_jump_m: 0.5
+max_yaw_jump_deg: 30.0
+
+# T_base_link_lidar: p_base_link = R * p_lidar + t
+base_link_to_lidar:
+  rotation: [1.0, 0.0, 0.0,
+             0.0, 1.0, 0.0,
+             0.0, 0.0, 1.0]
+  translation: [0.05, 0.0, 0.095]

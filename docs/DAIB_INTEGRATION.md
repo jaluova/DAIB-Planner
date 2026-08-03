@@ -78,9 +78,9 @@ Outputs:
 | `/drone_0_planning/bspline` | collision-checked local B-spline |
 | `/daib_ego/position_cmd` | high-rate controller-facing trajectory command |
 
-`/daib_ego/position_cmd` must not be connected directly to PX4 without a
-controller/offboard adapter, arming state machine, command timeout and emergency
-stop path.
+`/daib_ego/position_cmd` must be consumed by a trajectory controller with an
+arming state machine, command timeout and emergency stop path. It must not be
+downgraded to a Pose stream before reaching the controller.
 
 ## Resource defaults
 

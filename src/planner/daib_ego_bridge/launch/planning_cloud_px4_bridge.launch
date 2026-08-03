@@ -1,0 +1,10 @@
+<launch>
+  <node pkg="daib_ego_bridge"
+        type="planning_cloud_px4_bridge"
+        name="planning_cloud_px4_bridge"
+        output="screen"
+        required="true">
+    <rosparam command="load"
+              file="$(find daib_ego_bridge)/config/planning_cloud_px4_bridge.yaml"/>
+  </node>
+</launch>

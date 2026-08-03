@@ -2,7 +2,7 @@
   <!-- ================================================================
        DAIB Manual Planning — 最小化配置
        只跑 ego_planner_node，用 rviz 2D Nav Goal 画目标点。
-       SLAM 点云直接从 /daib_slam/planning_cloud 取，不经过 Explorer/Bridge。
+       正式Indoor3链路使用PX4 map odom和经过时间插值的map点云。
        ================================================================ -->
 
   <arg name="drone_id" default="0"/>
@@ -11,10 +11,13 @@
   <arg name="rviz_config" default="$(find ego_planner)/launch/daib_manual.rviz"/>
   <arg name="traj_server_pose_cmd_topic" default="/daib_ego/pose_cmd_unused"/>
 
-  <!-- SLAM topics (direct, no explorer/bridge) -->
-  <arg name="odom_topic" default="/daib_slam/imu_odom"/>
-  <arg name="cloud_topic" default="/daib_slam/planning_cloud"/>
-  <arg name="world_frame" default="camera_init"/>
+  <!-- Continuous PX4-local planning coordinates. -->
+  <arg name="odom_topic" default="/iris_0/mavros/local_position/odom"/>
+  <arg name="cloud_topic" default="/daib_px4/planning_cloud"/>
+  <arg name="world_frame" default="map"/>
+  <arg name="planning_input_valid_topic"
+       default="/daib_px4/planning_input_valid"/>
+  <arg name="require_planning_input_valid" default="true"/>
   <arg name="manual_goal_use_message_z" default="false"/>
   <arg name="odom_timeout_s" default="0.3"/>
   <arg name="cloud_timeout_s" default="0.5"/>
@@ -24,10 +27,12 @@
   <arg name="map_size_y" default="100.0"/>
   <arg name="map_size_z" default="30.0"/>
   <arg name="map_resolution" default="0.25"/>
+  <arg name="obstacles_inflation" default="0.3"/>
   <arg name="ground_height" default="-5.0"/>
   <arg name="virtual_ceil_height" default="25.0"/>
   <arg name="max_vel" default="1.0"/>
   <arg name="max_acc" default="2.0"/>
+  <arg name="max_yaw_rate" default="0.35"/>
   <arg name="planning_horizon" default="7.5"/>
   <arg name="use_distinctive_trajs" default="true"/>
 
@@ -74,6 +79,10 @@
            value="0.5" type="double"/>
     <param name="fsm/odom_timeout_s"
            value="$(arg odom_timeout_s)" type="double"/>
+    <param name="fsm/require_planning_input_valid"
+           value="$(arg require_planning_input_valid)" type="bool"/>
+    <param name="fsm/planning_input_valid_topic"
+           value="$(arg planning_input_valid_topic)" type="string"/>
     <param name="fsm/replan_failure_backoff_s" value="0.2" type="double"/>
     <param name="fsm/initial_plan_trials" value="10" type="int"/>
     <!-- Preserve smooth continuation while tracking is accurate. Re-anchor
@@ -110,7 +119,8 @@
     <param name="grid_map/local_update_range_x" value="10.0" type="double"/>
     <param name="grid_map/local_update_range_y" value="10.0" type="double"/>
     <param name="grid_map/local_update_range_z" value="6.0" type="double"/>
-    <param name="grid_map/obstacles_inflation" value="0.3" type="double"/>
+    <param name="grid_map/obstacles_inflation"
+           value="$(arg obstacles_inflation)" type="double"/>
     <param name="grid_map/local_map_margin" value="4" type="int"/>
     <param name="grid_map/ground_height"
            value="$(arg ground_height)" type="double"/>
@@ -189,6 +199,8 @@
          output disconnected from XTDrone. -->
     <remap from="/pose_cmd" to="$(arg traj_server_pose_cmd_topic)"/>
     <param name="traj_server/time_forward" value="1.0" type="double"/>
+    <param name="traj_server/max_yaw_rate"
+           value="$(arg max_yaw_rate)" type="double"/>
     <param name="traj_server/frame_id"
            value="$(arg world_frame)" type="string"/>
   </node>
