@@ -946,7 +946,15 @@ void GridMap::publishMap()
     for (int y = min_cut(1); y <= max_cut(1); ++y)
       for (int z = min_cut(2); z <= max_cut(2); ++z)
       {
-        if (md_.occupancy_buffer_[toAddress(x, y, z)] < mp_.min_occupancy_log_)
+        // Independent-cloud mode (pose_type=2) never writes the log-odds
+        // occupancy_buffer_; publish from the inflated buffer instead so the
+        // occupancy topic is not permanently empty.
+        if (!md_.flag_use_depth_fusion)
+        {
+          if (md_.occupancy_buffer_inflate_[toAddress(x, y, z)] == 0)
+            continue;
+        }
+        else if (md_.occupancy_buffer_[toAddress(x, y, z)] < mp_.min_occupancy_log_)
           continue;
 
         Eigen::Vector3d pos;

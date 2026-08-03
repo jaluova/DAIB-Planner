@@ -284,7 +284,21 @@ private:
       publishState(reason);
       if (reason.find("REJECT_") == 0 ||
           reason.find("DUPLICATE_") == 0)
+      {
+        const auto &goal = pending_goal_;
+        const auto &p = goal.pose.position;
+        double dist = have_odom_ ? distance(p, latest_odom_.pose.pose.position) : -1.0;
+        ROS_WARN_STREAM("[ DAIB-EGO Bridge ] REJECTED goal=("
+                        << p.x << ", " << p.y << ", " << p.z << ")"
+                        << " reason=" << reason
+                        << " dist=" << dist
+                        << " z=[" << min_goal_z_m_ << ", " << max_goal_z_m_ << "]"
+                        << " dist_range=[" << min_goal_distance_m_ << ", " << max_goal_distance_m_ << "]"
+                        << " frame=" << goal.header.frame_id
+                        << " explorer_fresh=" << (explorerFresh() ? "yes" : "no")
+                        << " odom_fresh=" << (odomFresh() ? "yes" : "no"));
         have_pending_goal_ = false;
+      }
       return;
     }
 

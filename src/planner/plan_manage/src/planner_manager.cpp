@@ -279,7 +279,9 @@ namespace ego_planner
     cout << "plan_success=" << flag_step_1_success << endl;
     if (!flag_step_1_success)
     {
-      visualization_->displayOptimalList(ctrl_pts, 0);
+      // Do not push the unoptimized control points to optimal_list here: they
+      // render as a polyline that is indistinguishable from a real optimized
+      // trajectory. Keep the last successful curve (or nothing) instead.
       continous_failures_count_++;
       return false;
     }
