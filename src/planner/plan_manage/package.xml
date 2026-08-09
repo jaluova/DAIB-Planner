@@ -89,6 +89,8 @@
   <exec_depend>bspline_opt</exec_depend>
   <exec_depend>traj_utils</exec_depend>
   <exec_depend>daib_ego_bridge</exec_depend>
+  <exec_depend>daib_global_map</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
 
   <test_depend>rostest</test_depend>
   

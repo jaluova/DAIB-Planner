@@ -1,0 +1,8 @@
+<launch>
+  <arg name="run_local" default="true"/>
+  <arg name="run_global" default="true"/>
+  <include file="$(find daib_global_map)/launch/local_observation_map.launch"
+           if="$(arg run_local)"/>
+  <include file="$(find daib_global_map)/launch/global_observation_map.launch"
+           if="$(arg run_global)"/>
+</launch>

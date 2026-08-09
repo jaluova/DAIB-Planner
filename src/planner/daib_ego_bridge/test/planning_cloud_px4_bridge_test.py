@@ -8,6 +8,7 @@ import unittest
 import rospy
 import rostest
 import sensor_msgs.point_cloud2 as point_cloud2
+from geometry_msgs.msg import PointStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool, Header, String
@@ -19,6 +20,7 @@ class PlanningCloudPx4BridgeContract(unittest.TestCase):
         self._state = None
         self._valid = None
         self._output_cloud = None
+        self._output_origin = None
         self._state_sub = rospy.Subscriber(
             "/test/planning_input_state", String, self._state_callback,
             queue_size=20)
@@ -27,6 +29,9 @@ class PlanningCloudPx4BridgeContract(unittest.TestCase):
             queue_size=20)
         self._cloud_sub = rospy.Subscriber(
             "/test/planning_cloud", PointCloud2, self._cloud_callback,
+            queue_size=10)
+        self._origin_sub = rospy.Subscriber(
+            "/test/planning_origin", PointStamped, self._origin_callback,
             queue_size=10)
         self._odom_pub = rospy.Publisher(
             "/test/odom", Odometry, queue_size=20)
@@ -49,6 +54,11 @@ class PlanningCloudPx4BridgeContract(unittest.TestCase):
     def _cloud_callback(self, message):
         with self._condition:
             self._output_cloud = message
+            self._condition.notify_all()
+
+    def _origin_callback(self, message):
+        with self._condition:
+            self._output_origin = message
             self._condition.notify_all()
 
     def _wait_for(self, predicate, timeout=3.0):
@@ -105,7 +115,8 @@ class PlanningCloudPx4BridgeContract(unittest.TestCase):
             self._cloud(10.05, "laser_livox",
                         [(1.0, 0.0, 0.0), (math.nan, 0.0, 0.0)]))
         self._wait_for(
-            lambda: self._state == "NORMAL" and self._output_cloud is not None)
+            lambda: self._state == "NORMAL" and
+            self._output_cloud is not None and self._output_origin is not None)
         self.assertTrue(self._valid)
         self.assertEqual("map", self._output_cloud.header.frame_id)
         self.assertEqual(
@@ -117,6 +128,12 @@ class PlanningCloudPx4BridgeContract(unittest.TestCase):
         self.assertAlmostEqual(1.10, points[0][0], places=5)
         self.assertAlmostEqual(0.0, points[0][1], places=5)
         self.assertAlmostEqual(0.095, points[0][2], places=5)
+        self.assertEqual("map", self._output_origin.header.frame_id)
+        self.assertEqual(
+            rospy.Time.from_sec(10.05), self._output_origin.header.stamp)
+        self.assertAlmostEqual(0.10, self._output_origin.point.x, places=5)
+        self.assertAlmostEqual(0.0, self._output_origin.point.y, places=5)
+        self.assertAlmostEqual(0.095, self._output_origin.point.z, places=5)
 
         self._publish_cloud_and_expect(
             self._cloud(10.05, "laser_livox", [(1.0, 0.0, 0.0)]),

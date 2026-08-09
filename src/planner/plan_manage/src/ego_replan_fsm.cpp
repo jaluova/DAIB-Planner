@@ -279,7 +279,8 @@ namespace ego_planner
     if (!planningInputReady())
     {
       ROS_ERROR_THROTTLE(
-          1.0, "Reject goal: planning input is not valid or is fault-latched.");
+          1.0, "Reject goal: planning input or local obstacle map is not ready, "
+               "or a fault is latched.");
       return;
     }
     if (!hasFreshOdom())
@@ -390,7 +391,10 @@ namespace ego_planner
 
   bool EGOReplanFSM::planningInputReady() const
   {
-    return !require_planning_input_valid_ || planning_safety_latch_.isReady();
+    const bool upstream_ready =
+        !require_planning_input_valid_ || planning_safety_latch_.isReady();
+    return upstream_ready && planner_manager_ && planner_manager_->grid_map_ &&
+           planner_manager_->grid_map_->hasDepthObservation();
   }
 
   void EGOReplanFSM::planningInputValidCallback(
@@ -987,7 +991,8 @@ namespace ego_planner
       const bool input_was_armed =
           !require_planning_input_valid_ ||
           planning_safety_latch_.hasSeenValidInput();
-      if (input_was_armed && have_odom_)
+      if (input_was_armed && have_odom_ &&
+          !planning_safety_latch_.isLatched())
       {
         ROS_ERROR("Planning cloud lost! Latching EMERGENCY_STOP.");
         latchPlanningFault("CLOUD_WATCHDOG");

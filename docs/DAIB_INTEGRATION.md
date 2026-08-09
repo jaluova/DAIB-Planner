@@ -3,7 +3,7 @@
 The runtime boundary is deliberately process-based:
 
 ```text
-FAST-LIVO2YYY
+DAIB-LIVO
   /daib_slam/odom ------------------------------+
   /daib_slam/planning_cloud --> DAIB-Explorer   |
                                   |              |

@@ -673,9 +673,8 @@ void GridMap::updateOccupancyCallback(const ros::TimerEvent & /*event*/)
   {
     if (!md_.has_cloud_)
     {
-      if (!md_.flag_depth_odom_timeout_)
-        ROS_WARN("Waiting for the first independent planning cloud.");
-      md_.flag_depth_odom_timeout_ = true;
+      ROS_WARN_THROTTLE(1.0,
+                        "Waiting for the first independent planning cloud.");
       return;
     }
     const double cloud_age =

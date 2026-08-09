@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <Eigen/StdVector>
+#include <geometry_msgs/PointStamped.h>
 #include <nav_msgs/Odometry.h>
 #include <ros/ros.h>
 #include <sensor_msgs/PointCloud2.h>
@@ -48,6 +49,8 @@ public:
     loadParameters();
 
     cloud_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(output_cloud_topic_, 1);
+    origin_pub_ =
+        nh_.advertise<geometry_msgs::PointStamped>(output_origin_topic_, 1);
     valid_pub_ = nh_.advertise<std_msgs::Bool>(valid_topic_, 1, true);
     state_pub_ = nh_.advertise<std_msgs::String>(state_topic_, 1, true);
     odom_sub_ = nh_.subscribe(odom_topic_, 200,
@@ -83,6 +86,8 @@ private:
                       std::string("/iris_0/mavros/local_position/odom"));
     private_nh_.param("output_cloud_topic", output_cloud_topic_,
                       std::string("/daib_px4/planning_cloud"));
+    private_nh_.param("output_origin_topic", output_origin_topic_,
+                      std::string("/daib_px4/planning_origin"));
     private_nh_.param("valid_topic", valid_topic_,
                       std::string("/daib_px4/planning_input_valid"));
     private_nh_.param("state_topic", state_topic_,
@@ -94,8 +99,8 @@ private:
                       std::string("base_link"));
     private_nh_.param("odom_cache_duration_s", odom_cache_duration_s_, 2.0);
     private_nh_.param("max_odom_interval_s", max_odom_interval_s_, 0.15);
-    private_nh_.param("cloud_wait_timeout_s", cloud_wait_timeout_s_, 0.20);
-    private_nh_.param("stale_input_timeout_s", stale_input_timeout_s_, 0.20);
+    private_nh_.param("cloud_wait_timeout_s", cloud_wait_timeout_s_, 0.50);
+    private_nh_.param("stale_input_timeout_s", stale_input_timeout_s_, 0.50);
     private_nh_.param("max_position_jump_m", max_position_jump_m_, 0.5);
     double max_yaw_jump_deg = 30.0;
     private_nh_.param("max_yaw_jump_deg", max_yaw_jump_deg, 30.0);
@@ -319,6 +324,15 @@ private:
     }
     output.is_dense = true;
     cloud_pub_.publish(output);
+
+    const Eigen::Vector3d origin_map = transformLidarPoint(
+        pose, base_R_lidar_, base_t_lidar_, Eigen::Vector3d::Zero());
+    geometry_msgs::PointStamped origin;
+    origin.header = output.header;
+    origin.point.x = origin_map.x();
+    origin.point.y = origin_map.y();
+    origin.point.z = origin_map.z();
+    origin_pub_.publish(origin);
     last_cloud_publish_wall_ = ros::WallTime::now();
     ever_published_ = true;
     setState("NORMAL");
@@ -352,6 +366,7 @@ private:
   ros::Subscriber odom_sub_;
   ros::Subscriber cloud_sub_;
   ros::Publisher cloud_pub_;
+  ros::Publisher origin_pub_;
   ros::Publisher valid_pub_;
   ros::Publisher state_pub_;
   ros::WallTimer watchdog_timer_;
@@ -359,6 +374,7 @@ private:
   std::string cloud_topic_;
   std::string odom_topic_;
   std::string output_cloud_topic_;
+  std::string output_origin_topic_;
   std::string valid_topic_;
   std::string state_topic_;
   std::string lidar_frame_;
@@ -367,8 +383,8 @@ private:
   std::string state_;
   double odom_cache_duration_s_ = 2.0;
   double max_odom_interval_s_ = 0.15;
-  double cloud_wait_timeout_s_ = 0.20;
-  double stale_input_timeout_s_ = 0.20;
+  double cloud_wait_timeout_s_ = 0.50;
+  double stale_input_timeout_s_ = 0.50;
   double max_position_jump_m_ = 0.5;
   double max_yaw_jump_rad_ = kPi / 6.0;
   Eigen::Vector3d base_t_lidar_ = Eigen::Vector3d::Zero();

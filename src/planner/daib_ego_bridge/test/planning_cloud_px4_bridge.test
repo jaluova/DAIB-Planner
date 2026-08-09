@@ -7,6 +7,7 @@
     <param name="cloud_topic" value="/test/planning_cloud_lidar"/>
     <param name="odom_topic" value="/test/odom"/>
     <param name="output_cloud_topic" value="/test/planning_cloud"/>
+    <param name="output_origin_topic" value="/test/planning_origin"/>
     <param name="valid_topic" value="/test/planning_input_valid"/>
     <param name="state_topic" value="/test/planning_input_state"/>
     <param name="lidar_frame" value="laser_livox"/>

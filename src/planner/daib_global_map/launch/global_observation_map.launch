@@ -1,0 +1,30 @@
+<launch>
+  <arg name="config"
+       default="$(find daib_global_map)/config/global_map.yaml"/>
+  <arg name="publish_initial_alignment" default="true"/>
+  <arg name="publish_map_display_alignment" default="true"/>
+
+  <node pkg="daib_global_map"
+        type="observation_map_node"
+        name="global_observation_map"
+        output="screen"
+        required="true">
+    <rosparam command="load" file="$(arg config)"/>
+  </node>
+
+  <!-- Session-zero demonstration alignment only. A future relocalization
+       manager owns this transform and its revision. -->
+  <node pkg="tf2_ros"
+        type="static_transform_publisher"
+        name="mission_map_to_camera_init"
+        args="0 0 0 0 0 0 mission_map camera_init"
+        if="$(arg publish_initial_alignment)"/>
+
+  <!-- Display-only session-zero alignment. The global cloud keeps its
+       mission_map frame and is never accepted by EGO's map-frame input. -->
+  <node pkg="tf2_ros"
+        type="static_transform_publisher"
+        name="map_to_mission_map_display_alignment"
+        args="0 0 0 0 0 0 map mission_map"
+        if="$(arg publish_map_display_alignment)"/>
+</launch>

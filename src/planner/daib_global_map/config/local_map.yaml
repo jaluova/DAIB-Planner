@@ -1,0 +1,44 @@
+cloud_topic: /daib_px4/planning_cloud
+origin_topic: /daib_px4/planning_origin
+use_origin_topic: true
+input_frame: map
+map_frame: map
+
+# Indoor3 demonstration bounds. Keep the local planning map compact; this is
+# not the mission-wide reconstruction map.
+resolution: 0.25
+map_origin_x: -20.0
+map_origin_y: -20.0
+map_origin_z: -0.5
+map_size_x: 40.0
+map_size_y: 40.0
+map_size_z: 6.0
+max_voxels: 2500000
+max_ray_length: 12.0
+max_rays_per_update: 768
+map_update_rate_hz: 10.0
+publish_rate_hz: 10.0
+sync_tolerance_s: 0.001
+input_timeout_s: 1.0
+
+publish_full_map: false
+# A one-voxel frontier around sparse free rays is narrower than EGO's
+# inflation radius and can close the observed corridor itself.
+include_unknown_boundary_in_cost: false
+output_half_extent_x: 10.0
+output_half_extent_y: 10.0
+output_half_extent_z: 3.0
+max_output_points: 50000
+max_free_points: 15000
+
+publish_virtual_floor: true
+virtual_floor_z: 0.0
+publish_virtual_ceiling: true
+virtual_ceiling_z: 4.5
+
+occupied_topic: /daib_map/local/occupied
+boundary_topic: /daib_map/local/unknown_boundary
+free_topic: /daib_map/local/known_free
+cost_topic: /daib_map/local/cost_cloud
+state_topic: /daib_map/local/state
+stats_topic: /daib_map/local/stats

@@ -1,0 +1,58 @@
+cloud_topic: /cloud_registered
+odom_topic: /aft_mapped_to_init
+use_origin_topic: false
+input_frame: camera_init
+map_frame: mission_map
+expected_odom_child_frame: aft_mapped
+
+# Initial session alignment: p_mission_map = Rz(yaw) * p_camera_init + t.
+# A relocalization/loop-closure manager may replace this later, but corrections
+# must never be injected directly into an active EGO trajectory in PX4 map.
+input_to_map_x: 0.0
+input_to_map_y: 0.0
+input_to_map_z: 0.0
+input_to_map_yaw_deg: 0.0
+odom_to_sensor_x: 0.0
+odom_to_sensor_y: 0.0
+odom_to_sensor_z: 0.0
+
+resolution: 0.5
+map_origin_x: -40.0
+map_origin_y: -40.0
+map_origin_z: -1.0
+map_size_x: 80.0
+map_size_y: 80.0
+map_size_z: 8.0
+max_voxels: 1000000
+max_ray_length: 20.0
+max_rays_per_update: 768
+map_update_rate_hz: 2.0
+publish_rate_hz: 1.0
+# The restored FAST-LIVO2 baseline timestamps cloud and odom at publication
+# time rather than the exact LiDAR epoch, so the global display path accepts a
+# bounded nearest-pose match. The local safety path remains exactly stamped.
+sync_tolerance_s: 0.1
+input_timeout_s: 1.0
+
+# Freeze the existing mission map instead of mixing coordinate sessions after
+# a FAST-LIVO restart, timestamp reset, relocalization, or abrupt correction.
+# Recovery is explicit: establish a new camera_init -> mission_map alignment,
+# then restart this node.
+latch_on_odom_discontinuity: true
+max_odom_position_jump_m: 1.0
+max_odom_orientation_jump_deg: 35.0
+odom_discontinuity_window_s: 0.5
+
+publish_full_map: true
+include_unknown_boundary_in_cost: true
+max_output_points: 120000
+max_free_points: 30000
+publish_virtual_floor: false
+publish_virtual_ceiling: false
+
+occupied_topic: /daib_map/global/occupied
+boundary_topic: /daib_map/global/unknown_boundary
+free_topic: /daib_map/global/known_free
+cost_topic: /daib_map/global/cost_cloud
+state_topic: /daib_map/global/state
+stats_topic: /daib_map/global/stats

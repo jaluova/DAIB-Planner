@@ -1,0 +1,11 @@
+<launch>
+  <arg name="config"
+       default="$(find daib_global_map)/config/local_map.yaml"/>
+  <node pkg="daib_global_map"
+        type="observation_map_node"
+        name="local_observation_map"
+        output="screen"
+        required="true">
+    <rosparam command="load" file="$(arg config)"/>
+  </node>
+</launch>
