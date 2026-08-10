@@ -66,6 +66,7 @@ namespace ego_planner
     bool enable_fail_safe_;
     bool manual_goal_use_message_z_;
     bool manual_goal_use_current_z_;
+    bool manual_goal_z_relative_to_startup_;
     double manual_goal_altitude_;
     double manual_goal_min_z_;
     double manual_goal_max_z_;
@@ -90,6 +91,8 @@ namespace ego_planner
 
     Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_; // odometry state
     Eigen::Vector3d last_valid_planning_odom_pos_, emergency_stop_pos_;
+    double startup_odom_z_;
+    bool have_startup_odom_;
     Eigen::Quaterniond odom_orient_;
     bool have_last_valid_planning_odom_;
     ros::Time odom_stamp_;

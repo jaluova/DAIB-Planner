@@ -81,6 +81,7 @@ struct MappingParameters {
 
   /* visualization and computation time display */
   double visualization_truncate_height_, virtual_ceil_height_, ground_height_, virtual_ceil_yp_, virtual_ceil_yn_;
+  bool origin_relative_to_first_odom_, origin_initialized_;
   bool show_occ_time_;
 
   /* active mapping */
@@ -202,6 +203,7 @@ private:
   void depthOdomCallback(const sensor_msgs::ImageConstPtr& img, const nav_msgs::OdometryConstPtr& odom);
   void cloudCallback(const sensor_msgs::PointCloud2ConstPtr& img);
   void odomCallback(const nav_msgs::OdometryConstPtr& odom);
+  void initializeOriginFromPose(const Eigen::Vector3d& position);
 
   // update occupancy by raycasting
   void updateOccupancyCallback(const ros::TimerEvent& /*event*/);

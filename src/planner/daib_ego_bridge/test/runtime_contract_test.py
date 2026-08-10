@@ -49,6 +49,7 @@ class RuntimeContractTest(unittest.TestCase):
         odom = Odometry()
         odom.header.stamp = stamp
         odom.header.frame_id = "camera_init"
+        odom.pose.pose.position.z = 23.0
         odom.pose.pose.orientation.w = 1.0
         self._odom_pub.publish(odom)
 
@@ -59,7 +60,7 @@ class RuntimeContractTest(unittest.TestCase):
         goal.header.frame_id = frame
         goal.pose.position.x = 5.0
         goal.pose.position.y = 1.0
-        goal.pose.position.z = 1.5
+        goal.pose.position.z = 24.5
         goal.pose.orientation.w = 1.0
         return goal
 

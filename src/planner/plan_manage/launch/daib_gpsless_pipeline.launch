@@ -1,0 +1,50 @@
+<launch>
+  <arg name="use_sim_time" default="false"/>
+  <arg name="start_livo" default="true"/>
+  <arg name="use_camera" default="true"/>
+  <arg name="start_foxglove" default="false"/>
+  <arg name="foxglove_port" default="8765"/>
+
+  <arg name="odom_topic" default="/aft_mapped_to_init"/>
+  <arg name="slam_cloud_topic" default="/cloud_registered"/>
+  <arg name="planning_cloud_topic"
+       default="/daib_explorer/planning_cloud"/>
+  <arg name="world_frame" default="camera_init"/>
+
+  <param name="/use_sim_time" value="$(arg use_sim_time)"/>
+
+  <group if="$(arg start_livo)">
+    <include file="$(find fast_livo)/launch/mapping_mid70_d435i.launch">
+      <arg name="rviz" value="false"/>
+      <arg name="use_camera" value="$(arg use_camera)"/>
+    </include>
+  </group>
+
+  <include file="$(find daib_explorer)/launch/explorer.launch">
+    <arg name="use_sim_time" value="$(arg use_sim_time)"/>
+    <arg name="odom_topic" value="$(arg odom_topic)"/>
+    <arg name="cloud_topic" value="$(arg slam_cloud_topic)"/>
+    <arg name="pvbsm_memory_enabled" value="false"/>
+    <arg name="pvbsm_scoring_enabled" value="false"/>
+    <arg name="goal_z_relative_to_startup" value="true"/>
+    <arg name="min_goal_z_m" value="-1.5"/>
+    <arg name="max_goal_z_m" value="1.5"/>
+    <arg name="min_known_free_path_ratio" value="0.5"/>
+    <arg name="max_goal_distance_m" value="8.0"/>
+  </include>
+
+  <include file="$(find ego_planner)/launch/daib_single_uav.launch">
+    <arg name="use_sim_time" value="$(arg use_sim_time)"/>
+    <arg name="odom_topic" value="$(arg odom_topic)"/>
+    <arg name="cloud_topic" value="$(arg planning_cloud_topic)"/>
+    <arg name="world_frame" value="$(arg world_frame)"/>
+    <arg name="goal_z_relative_to_startup" value="true"/>
+    <arg name="map_origin_relative_to_first_odom" value="true"/>
+  </include>
+
+  <group if="$(arg start_foxglove)">
+    <include file="$(find foxglove_bridge)/launch/foxglove_bridge.launch">
+      <arg name="port" value="$(arg foxglove_port)"/>
+    </include>
+  </group>
+</launch>

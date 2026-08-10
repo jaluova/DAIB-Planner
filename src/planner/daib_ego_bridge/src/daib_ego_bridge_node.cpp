@@ -72,6 +72,7 @@ private:
   double max_goal_future_skew_s_ = 0.5;
   double min_goal_distance_m_ = 0.5;
   double max_goal_distance_m_ = 20.0;
+  bool goal_z_relative_to_startup_ = false;
   double min_goal_z_m_ = -2.5;
   double max_goal_z_m_ = 4.5;
   double generation_pair_window_s_ = 1.0;
@@ -79,6 +80,8 @@ private:
 
   bool explorer_ready_ = false;
   bool have_odom_ = false;
+  bool have_startup_odom_ = false;
+  double startup_odom_z_ = 0.0;
   bool have_pending_goal_ = false;
   bool have_accepted_goal_ = false;
   nav_msgs::Odometry latest_odom_;
@@ -121,6 +124,9 @@ private:
         "min_goal_distance_m", min_goal_distance_m_, min_goal_distance_m_);
     private_nh_.param(
         "max_goal_distance_m", max_goal_distance_m_, max_goal_distance_m_);
+    private_nh_.param("goal_z_relative_to_startup",
+                      goal_z_relative_to_startup_,
+                      goal_z_relative_to_startup_);
     private_nh_.param("min_goal_z_m", min_goal_z_m_, min_goal_z_m_);
     private_nh_.param("max_goal_z_m", max_goal_z_m_, max_goal_z_m_);
     private_nh_.param("generation_pair_window_s",
@@ -209,9 +215,14 @@ private:
       reason = "REJECT_FRAME";
       return false;
     }
+    const double goal_z_reference =
+        goal_z_relative_to_startup_ && have_startup_odom_
+            ? startup_odom_z_
+            : 0.0;
+    const double bounded_goal_z = point.z - goal_z_reference;
     if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
-        !std::isfinite(point.z) ||
-        point.z < min_goal_z_m_ || point.z > max_goal_z_m_)
+        !std::isfinite(point.z) || bounded_goal_z < min_goal_z_m_ ||
+        bounded_goal_z > max_goal_z_m_)
     {
       reason = "REJECT_BOUNDS";
       return false;
@@ -292,7 +303,13 @@ private:
                         << p.x << ", " << p.y << ", " << p.z << ")"
                         << " reason=" << reason
                         << " dist=" << dist
-                        << " z=[" << min_goal_z_m_ << ", " << max_goal_z_m_ << "]"
+                        << " relative_z="
+                        << (p.z - (goal_z_relative_to_startup_ &&
+                                   have_startup_odom_
+                                       ? startup_odom_z_
+                                       : 0.0))
+                        << " z_range=[" << min_goal_z_m_ << ", "
+                        << max_goal_z_m_ << "]"
                         << " dist_range=[" << min_goal_distance_m_ << ", " << max_goal_distance_m_ << "]"
                         << " frame=" << goal.header.frame_id
                         << " explorer_fresh=" << (explorerFresh() ? "yes" : "no")
@@ -362,6 +379,23 @@ private:
 
   void odomCallback(const nav_msgs::OdometryConstPtr &message)
   {
+    const geometry_msgs::Point &position = message->pose.pose.position;
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(position.z) ||
+        (!expected_frame_.empty() &&
+         message->header.frame_id != expected_frame_))
+    {
+      ROS_WARN_THROTTLE(
+          1.0, "[ DAIB-EGO Bridge ] reject invalid odometry sample");
+      return;
+    }
+    if (!have_startup_odom_)
+    {
+      startup_odom_z_ = position.z;
+      have_startup_odom_ = true;
+      ROS_INFO_STREAM("[ DAIB-EGO Bridge ] startup odom z="
+                      << startup_odom_z_);
+    }
     latest_odom_ = *message;
     have_odom_ = true;
     last_odom_receive_ = ros::WallTime::now();

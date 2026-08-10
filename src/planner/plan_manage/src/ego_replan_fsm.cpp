@@ -14,6 +14,7 @@ namespace ego_planner
     next_plan_attempt_wall_time_ = ros::WallTime();
     have_target_ = false;
     have_odom_ = false;
+    have_startup_odom_ = false;
     have_last_valid_planning_odom_ = false;
     have_recv_pre_agent_ = false;
     flag_escape_emergency_ = false;
@@ -31,6 +32,8 @@ namespace ego_planner
              manual_goal_use_message_z_, false);
     nh.param("fsm/manual_goal_use_current_z",
              manual_goal_use_current_z_, false);
+    nh.param("fsm/manual_goal_z_relative_to_startup",
+             manual_goal_z_relative_to_startup_, false);
     nh.param("fsm/manual_goal_altitude", manual_goal_altitude_, 1.0);
     nh.param("fsm/manual_goal_min_z", manual_goal_min_z_, -1000.0);
     nh.param("fsm/manual_goal_max_z", manual_goal_max_z_, 1000.0);
@@ -324,13 +327,19 @@ namespace ego_planner
                               : (manual_goal_use_current_z_
                                      ? odom_pos_(2)
                                      : manual_goal_altitude_);
+    const double bounded_goal_z =
+        goal_z - (manual_goal_z_relative_to_startup_ && have_startup_odom_
+                      ? startup_odom_z_
+                      : 0.0);
     if (!std::isfinite(msg->pose.position.x) ||
         !std::isfinite(msg->pose.position.y) ||
         !std::isfinite(goal_z) ||
-        goal_z < manual_goal_min_z_ || goal_z > manual_goal_max_z_)
+        bounded_goal_z < manual_goal_min_z_ ||
+        bounded_goal_z > manual_goal_max_z_)
     {
-      ROS_ERROR("Reject invalid goal=(%.3f, %.3f, %.3f).",
-                msg->pose.position.x, msg->pose.position.y, goal_z);
+      ROS_ERROR("Reject invalid goal=(%.3f, %.3f, %.3f), relative_z=%.3f.",
+                msg->pose.position.x, msg->pose.position.y, goal_z,
+                bounded_goal_z);
       return;
     }
 
@@ -359,11 +368,25 @@ namespace ego_planner
       ROS_ERROR_THROTTLE(1.0, "Reject non-finite odometry state.");
       return;
     }
+    if (!manual_goal_expected_frame_.empty() &&
+        msg->header.frame_id != manual_goal_expected_frame_)
+    {
+      ROS_ERROR_THROTTLE(1.0, "Reject odometry frame '%s'; expected '%s'.",
+                         msg->header.frame_id.c_str(),
+                         manual_goal_expected_frame_.c_str());
+      return;
+    }
 
     odom_stamp_ = msg->header.stamp;
     odom_pos_(0) = msg->pose.pose.position.x;
     odom_pos_(1) = msg->pose.pose.position.y;
     odom_pos_(2) = msg->pose.pose.position.z;
+    if (!have_startup_odom_)
+    {
+      startup_odom_z_ = odom_pos_(2);
+      have_startup_odom_ = true;
+      ROS_INFO("Planner startup odom z=%.3f", startup_odom_z_);
+    }
 
     odom_vel_(0) = msg->twist.twist.linear.x;
     odom_vel_(1) = msg->twist.twist.linear.y;

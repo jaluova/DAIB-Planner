@@ -52,6 +52,9 @@ void GridMap::initMap(ros::NodeHandle &nh)
   node_.param("grid_map/frame_id", mp_.frame_id_, string("world"));
   node_.param("grid_map/local_map_margin", mp_.local_map_margin_, 1);
   node_.param("grid_map/ground_height", mp_.ground_height_, 1.0);
+  node_.param("grid_map/origin_relative_to_first_odom",
+              mp_.origin_relative_to_first_odom_, false);
+  mp_.origin_initialized_ = !mp_.origin_relative_to_first_odom_;
 
   node_.param("grid_map/odom_depth_timeout", mp_.odom_depth_timeout_, 1.0);
   node_.param("grid_map/cloud_timeout", mp_.cloud_timeout_, 1.0);
@@ -748,6 +751,7 @@ void GridMap::depthPoseCallback(const sensor_msgs::ImageConstPtr &img,
   md_.camera_pos_(0) = pose->pose.position.x;
   md_.camera_pos_(1) = pose->pose.position.y;
   md_.camera_pos_(2) = pose->pose.position.z;
+  initializeOriginFromPose(md_.camera_pos_);
   md_.camera_r_m_ = Eigen::Quaterniond(pose->pose.orientation.w, pose->pose.orientation.x,
                                        pose->pose.orientation.y, pose->pose.orientation.z)
                         .toRotationMatrix();
@@ -781,8 +785,34 @@ void GridMap::odomCallback(const nav_msgs::OdometryConstPtr &odom)
   md_.camera_pos_(0) = odom->pose.pose.position.x;
   md_.camera_pos_(1) = odom->pose.pose.position.y;
   md_.camera_pos_(2) = odom->pose.pose.position.z;
+  if (!std::isfinite(md_.camera_pos_(0)) ||
+      !std::isfinite(md_.camera_pos_(1)) ||
+      !std::isfinite(md_.camera_pos_(2)))
+    return;
+  initializeOriginFromPose(md_.camera_pos_);
 
   md_.has_odom_ = true;
+}
+
+void GridMap::initializeOriginFromPose(const Eigen::Vector3d &position)
+{
+  if (mp_.origin_initialized_) return;
+  if (!position.allFinite()) return;
+
+  mp_.map_origin_(0) = position(0) - mp_.map_size_(0) / 2.0;
+  mp_.map_origin_(1) = position(1) - mp_.map_size_(1) / 2.0;
+  mp_.ground_height_ += position(2);
+  mp_.map_origin_(2) = mp_.ground_height_;
+  mp_.virtual_ceil_height_ += position(2);
+  mp_.visualization_truncate_height_ += position(2);
+  mp_.map_min_boundary_ = mp_.map_origin_;
+  mp_.map_max_boundary_ = mp_.map_origin_ + mp_.map_size_;
+  mp_.origin_initialized_ = true;
+
+  ROS_INFO("Grid map origin initialized from first odom: "
+           "origin=(%.3f, %.3f, %.3f), ceiling=%.3f",
+           mp_.map_origin_(0), mp_.map_origin_(1), mp_.map_origin_(2),
+           mp_.virtual_ceil_height_);
 }
 
 void GridMap::cloudCallback(const sensor_msgs::PointCloud2ConstPtr &img)
@@ -1081,6 +1111,7 @@ void GridMap::depthOdomCallback(const sensor_msgs::ImageConstPtr &img,
   md_.camera_pos_(0) = cam_T(0, 3);
   md_.camera_pos_(1) = cam_T(1, 3);
   md_.camera_pos_(2) = cam_T(2, 3);
+  initializeOriginFromPose(md_.camera_pos_);
   md_.camera_r_m_ = cam_T.block<3, 3>(0, 0);
 
   /* get depth image */

@@ -2,6 +2,9 @@
   <arg name="config"
        default="$(find daib_ego_bridge)/config/bridge.yaml"/>
   <arg name="use_sim_time" default="false"/>
+  <arg name="odom_topic" default="/daib_slam/odom"/>
+  <arg name="expected_frame" default="camera_init"/>
+  <arg name="goal_z_relative_to_startup" default="true"/>
   <param name="/use_sim_time" value="$(arg use_sim_time)"/>
   <node pkg="daib_ego_bridge"
         type="daib_ego_bridge_node"
@@ -9,5 +12,9 @@
         output="screen"
         respawn="false">
     <rosparam command="load" file="$(arg config)"/>
+    <param name="topics/odom" value="$(arg odom_topic)" type="string"/>
+    <param name="expected_frame" value="$(arg expected_frame)" type="string"/>
+    <param name="goal_z_relative_to_startup"
+           value="$(arg goal_z_relative_to_startup)" type="bool"/>
   </node>
 </launch>

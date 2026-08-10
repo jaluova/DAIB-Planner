@@ -4,11 +4,13 @@
   <arg name="bridge_config"
        default="$(find daib_ego_bridge)/config/bridge.yaml"/>
 
-  <arg name="odom_topic" default="/daib_slam/imu_odom"/>
+  <arg name="odom_topic" default="/aft_mapped_to_init"/>
   <arg name="cloud_topic" default="/daib_explorer/planning_cloud"/>
   <arg name="planner_goal_topic" default="/daib_ego/goal"/>
   <arg name="position_cmd_topic" default="/daib_ego/position_cmd"/>
+  <arg name="legacy_pose_cmd_topic" default="/daib_ego/pose_cmd_unused"/>
   <arg name="world_frame" default="camera_init"/>
+  <arg name="goal_z_relative_to_startup" default="true"/>
   <arg name="odom_timeout_s" default="0.3"/>
   <arg name="cloud_timeout_s" default="0.5"/>
 
@@ -17,10 +19,13 @@
   <arg name="map_size_y" default="80.0"/>
   <arg name="map_size_z" default="8.0"/>
   <arg name="map_resolution" default="0.25"/>
+  <!-- With relative map origin enabled these are first-odom Z offsets. -->
   <arg name="ground_height" default="-3.0"/>
   <arg name="virtual_ceil_height" default="4.75"/>
+  <arg name="map_origin_relative_to_first_odom" default="true"/>
   <arg name="max_vel" default="2.0"/>
   <arg name="max_acc" default="3.0"/>
+  <arg name="max_yaw_rate" default="0.35"/>
   <arg name="planning_horizon" default="7.5"/>
   <arg name="use_distinctive_trajs" default="false"/>
 
@@ -29,6 +34,10 @@
   <include file="$(find daib_ego_bridge)/launch/bridge.launch">
     <arg name="config" value="$(arg bridge_config)"/>
     <arg name="use_sim_time" value="$(arg use_sim_time)"/>
+    <arg name="odom_topic" value="$(arg odom_topic)"/>
+    <arg name="expected_frame" value="$(arg world_frame)"/>
+    <arg name="goal_z_relative_to_startup"
+         value="$(arg goal_z_relative_to_startup)"/>
   </include>
 
   <node pkg="ego_planner"
@@ -63,6 +72,8 @@
     <!-- DAIB-Explorer publishes a true 3D frontier goal. -->
     <param name="fsm/manual_goal_use_message_z" value="true" type="bool"/>
     <param name="fsm/manual_goal_use_current_z" value="false" type="bool"/>
+    <param name="fsm/manual_goal_z_relative_to_startup"
+           value="$(arg goal_z_relative_to_startup)" type="bool"/>
     <param name="fsm/manual_goal_min_z" value="-2.5" type="double"/>
     <param name="fsm/manual_goal_max_z" value="4.5" type="double"/>
     <param name="fsm/manual_goal_max_age_s" value="15.0" type="double"/>
@@ -111,6 +122,8 @@
     <param name="grid_map/local_map_margin" value="4" type="int"/>
     <param name="grid_map/ground_height"
            value="$(arg ground_height)" type="double"/>
+    <param name="grid_map/origin_relative_to_first_odom"
+           value="$(arg map_origin_relative_to_first_odom)" type="bool"/>
     <param name="grid_map/virtual_ceil_height"
            value="$(arg virtual_ceil_height)" type="double"/>
     <param name="grid_map/visualization_truncate_height"
@@ -180,7 +193,10 @@
     <remap from="~planning/bspline"
            to="/drone_$(arg drone_id)_planning/bspline"/>
     <remap from="/position_cmd" to="$(arg position_cmd_topic)"/>
+    <remap from="/pose_cmd" to="$(arg legacy_pose_cmd_topic)"/>
     <param name="traj_server/time_forward" value="1.0" type="double"/>
+    <param name="traj_server/max_yaw_rate"
+           value="$(arg max_yaw_rate)" type="double"/>
     <param name="traj_server/frame_id"
            value="$(arg world_frame)" type="string"/>
   </node>
