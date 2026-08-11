@@ -8,7 +8,6 @@
   <arg name="cloud_topic" default="/daib_explorer/planning_cloud"/>
   <arg name="planner_goal_topic" default="/daib_ego/goal"/>
   <arg name="position_cmd_topic" default="/daib_ego/position_cmd"/>
-  <arg name="legacy_pose_cmd_topic" default="/daib_ego/pose_cmd_unused"/>
   <arg name="world_frame" default="camera_init"/>
   <arg name="goal_z_relative_to_startup" default="true"/>
   <arg name="odom_timeout_s" default="0.3"/>
@@ -193,7 +192,6 @@
     <remap from="~planning/bspline"
            to="/drone_$(arg drone_id)_planning/bspline"/>
     <remap from="/position_cmd" to="$(arg position_cmd_topic)"/>
-    <remap from="/pose_cmd" to="$(arg legacy_pose_cmd_topic)"/>
     <param name="traj_server/time_forward" value="1.0" type="double"/>
     <param name="traj_server/max_yaw_rate"
            value="$(arg max_yaw_rate)" type="double"/>

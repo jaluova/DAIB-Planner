@@ -4,8 +4,8 @@ The runtime boundary is deliberately process-based:
 
 ```text
 DAIB-LIVO
-  /daib_slam/odom ------------------------------+
-  /daib_slam/planning_cloud --> DAIB-Explorer   |
+  /aft_mapped_to_init --------------------------+
+  /cloud_registered ---------> DAIB-Explorer    |
                                   |              |
                                   +-- goal ------v
                                   +-- ready --> daib_ego_bridge
@@ -38,7 +38,7 @@ Increasing build parallelism later does not change runtime performance.
 
 ```bash
 # Terminal 1: localization
-roslaunch fast_livo mapping_avia.launch rviz:=false
+roslaunch fast_livo mapping_mid70_d435i.launch rviz:=false
 
 # Terminal 2: exploration
 roslaunch daib_explorer explorer.launch
@@ -63,7 +63,7 @@ Inputs consumed by this repository:
 
 | Topic | Type | Requirement |
 |---|---|---|
-| `/daib_slam/odom` | `nav_msgs/Odometry` | `camera_init`; pose and world-frame linear velocity |
+| `/aft_mapped_to_init` | `nav_msgs/Odometry` | `camera_init`; pose and world-frame linear velocity |
 | `/daib_explorer/goal` | `geometry_msgs/PoseStamped` | Timestamp and pose identify a goal |
 | `/daib_explorer/generation` | `std_msgs/UInt64` | Application-level generation for acknowledgement and telemetry |
 | `/daib_explorer/ready` | `std_msgs/Bool` | must be true before forwarding a goal |

@@ -169,14 +169,14 @@ private:
   void loadParameters()
   {
     private_nh_.param("cloud_topic", cloud_topic_,
-                      std::string("/daib_px4/planning_cloud"));
+                      std::string("/cloud_registered"));
     private_nh_.param("origin_topic", origin_topic_,
-                      std::string("/daib_px4/planning_origin"));
+                      std::string("/daib_slam/sensor_origin"));
     private_nh_.param("odom_topic", odom_topic_,
                       std::string("/aft_mapped_to_init"));
-    private_nh_.param("use_origin_topic", use_origin_topic_, true);
-    private_nh_.param("input_frame", input_frame_, std::string("map"));
-    private_nh_.param("map_frame", map_frame_, std::string("map"));
+    private_nh_.param("use_origin_topic", use_origin_topic_, false);
+    private_nh_.param("input_frame", input_frame_, std::string("camera_init"));
+    private_nh_.param("map_frame", map_frame_, std::string("camera_init"));
     private_nh_.param("expected_odom_child_frame", expected_odom_child_frame_,
                       std::string(""));
 

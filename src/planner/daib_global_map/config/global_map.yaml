@@ -7,7 +7,7 @@ expected_odom_child_frame: aft_mapped
 
 # Initial session alignment: p_mission_map = Rz(yaw) * p_camera_init + t.
 # A relocalization/loop-closure manager may replace this later, but corrections
-# must never be injected directly into an active EGO trajectory in PX4 map.
+# must never be injected directly into an active local-planning trajectory.
 input_to_map_x: 0.0
 input_to_map_y: 0.0
 input_to_map_z: 0.0

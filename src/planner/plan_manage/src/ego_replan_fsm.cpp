@@ -57,7 +57,7 @@ namespace ego_planner
              require_planning_input_valid_, false);
     nh.param<std::string>("fsm/planning_input_valid_topic",
                           planning_input_valid_topic_,
-                          "/daib_px4/planning_input_valid");
+                          "/daib_planner/input_valid");
     nh.param("fsm/initial_plan_trials", initial_plan_trials_, 3);
     nh.param<std::string>("fsm/manual_goal_expected_frame",
                           manual_goal_expected_frame_, "");

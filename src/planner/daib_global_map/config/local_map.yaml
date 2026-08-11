@@ -1,11 +1,13 @@
-cloud_topic: /daib_px4/planning_cloud
-origin_topic: /daib_px4/planning_origin
-use_origin_topic: true
-input_frame: map
-map_frame: map
+cloud_topic: /cloud_registered
+origin_topic: /daib_slam/sensor_origin
+odom_topic: /aft_mapped_to_init
+use_origin_topic: false
+input_frame: camera_init
+map_frame: camera_init
+expected_odom_child_frame: aft_mapped
 
-# Indoor3 demonstration bounds. Keep the local planning map compact; this is
-# not the mission-wide reconstruction map.
+# Optional camera_init observation map. The default GPS-less planning path uses
+# DAIB-Explorer's rolling occupied cloud directly and does not start this node.
 resolution: 0.25
 map_origin_x: -20.0
 map_origin_y: -20.0
@@ -18,7 +20,7 @@ max_ray_length: 12.0
 max_rays_per_update: 768
 map_update_rate_hz: 10.0
 publish_rate_hz: 10.0
-sync_tolerance_s: 0.001
+sync_tolerance_s: 0.1
 input_timeout_s: 1.0
 
 publish_full_map: false
