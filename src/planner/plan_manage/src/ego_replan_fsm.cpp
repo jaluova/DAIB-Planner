@@ -13,7 +13,9 @@ namespace ego_planner
     decision_status_session_id_ =
         static_cast<uint64_t>(ros::WallTime::now().toNSec());
     nh.param("decision_status/ttl_s", decision_status_ttl_s_, 1.5);
+    nh.param("decision_status/rate_hz", decision_status_rate_hz_, 10.0);
     decision_status_ttl_s_ = std::max(0.1, decision_status_ttl_s_);
+    decision_status_rate_hz_ = std::max(0.5, decision_status_rate_hz_);
     next_plan_attempt_wall_time_ = ros::WallTime();
     have_target_ = false;
     have_odom_ = false;
@@ -539,8 +541,14 @@ namespace ego_planner
     active_generation_ = message->data;
   }
 
-  void EGOReplanFSM::publishDecisionStatus()
+  void EGOReplanFSM::publishDecisionStatus(bool force)
   {
+    const ros::WallTime now = ros::WallTime::now();
+    if (!force && !last_decision_status_publish_.isZero() &&
+        (now - last_decision_status_publish_).toSec() <
+            1.0 / decision_status_rate_hz_)
+      return;
+    last_decision_status_publish_ = now;
     daib_decision_msgs::DaibPlannerStatus status;
     status.common.header.stamp = ros::Time::now();
     status.common.header.frame_id = "camera_init";
@@ -829,9 +837,8 @@ namespace ego_planner
 
     data_disp_.header.stamp = ros::Time::now();
     data_disp_pub_.publish(data_disp_);
-    publishDecisionStatus();
-
   force_return:;
+    publishDecisionStatus();
     exec_timer_.start();
   }
 

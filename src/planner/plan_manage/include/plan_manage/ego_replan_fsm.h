@@ -111,6 +111,8 @@ namespace ego_planner
     uint64_t active_generation_{0};
     uint32_t consecutive_plan_failures_{0};
     double decision_status_ttl_s_{1.5};
+    double decision_status_rate_hz_{10.0};
+    ros::WallTime last_decision_status_publish_;
 
     /* helper functions */
     bool callReboundReplan(bool flag_use_poly_init, bool flag_randomPolyTraj); // front-end and back-end method
@@ -137,7 +139,7 @@ namespace ego_planner
     void swarmTrajsCallback(const traj_utils::MultiBsplinesPtr &msg);
     void BroadcastBsplineCallback(const traj_utils::BsplinePtr &msg);
     void acceptedGenerationCallback(const std_msgs::UInt64ConstPtr &msg);
-    void publishDecisionStatus();
+    void publishDecisionStatus(bool force = false);
 
     bool checkCollision();
     void publishSwarmTrajs(bool startup_pub);
