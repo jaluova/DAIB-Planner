@@ -10,6 +10,7 @@ find_package(Eigen3 REQUIRED)
 find_package(PCL 1.7 REQUIRED)
 
 find_package(catkin REQUIRED COMPONENTS
+  daib_decision_msgs
   roscpp
   std_msgs
   geometry_msgs
@@ -29,7 +30,7 @@ find_package(catkin REQUIRED COMPONENTS
 catkin_package(
  INCLUDE_DIRS include
  LIBRARIES ego_planner
- CATKIN_DEPENDS geometry_msgs nav_msgs quadrotor_msgs roscpp sensor_msgs
+ CATKIN_DEPENDS daib_decision_msgs geometry_msgs nav_msgs quadrotor_msgs roscpp sensor_msgs
                 std_msgs visualization_msgs plan_env path_searching
                 bspline_opt traj_utils
 #  DEPENDS system_lib
@@ -57,4 +58,3 @@ target_link_libraries(ego_planner_node
 add_executable(traj_server src/traj_server.cpp)
 target_link_libraries(traj_server ${catkin_LIBRARIES})
 #add_dependencies(traj_server ${${PROJECT_NAME}_EXPORTED_TARGETS})
-

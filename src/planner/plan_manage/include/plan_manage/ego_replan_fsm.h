@@ -2,12 +2,15 @@
 #define _REBO_REPLAN_FSM_H_
 
 #include <Eigen/Eigen>
+#include <cstdint>
+#include <daib_decision_msgs/DaibPlannerStatus.h>
 #include <algorithm>
 #include <iostream>
 #include <nav_msgs/Path.h>
 #include <sensor_msgs/Imu.h>
 #include <ros/ros.h>
 #include <std_msgs/Empty.h>
+#include <std_msgs/UInt64.h>
 #include <vector>
 #include <visualization_msgs/Marker.h>
 
@@ -100,8 +103,14 @@ namespace ego_planner
     /* ROS utils */
     ros::NodeHandle node_;
     ros::Timer exec_timer_, safety_timer_, visualization_timer_;
-    ros::Subscriber waypoint_sub_, odom_sub_, swarm_trajs_sub_, broadcast_bspline_sub_, trigger_sub_;
+    ros::Subscriber waypoint_sub_, odom_sub_, swarm_trajs_sub_, broadcast_bspline_sub_, trigger_sub_, accepted_generation_sub_;
     ros::Publisher replan_pub_, new_pub_, bspline_pub_, data_disp_pub_, swarm_trajs_pub_, broadcast_bspline_pub_;
+    ros::Publisher decision_status_pub_;
+    uint64_t decision_status_session_id_{0};
+    uint64_t decision_status_sequence_{0};
+    uint64_t active_generation_{0};
+    uint32_t consecutive_plan_failures_{0};
+    double decision_status_ttl_s_{1.5};
 
     /* helper functions */
     bool callReboundReplan(bool flag_use_poly_init, bool flag_randomPolyTraj); // front-end and back-end method
@@ -127,6 +136,8 @@ namespace ego_planner
     void odometryCallback(const nav_msgs::OdometryConstPtr &msg);
     void swarmTrajsCallback(const traj_utils::MultiBsplinesPtr &msg);
     void BroadcastBsplineCallback(const traj_utils::BsplinePtr &msg);
+    void acceptedGenerationCallback(const std_msgs::UInt64ConstPtr &msg);
+    void publishDecisionStatus();
 
     bool checkCollision();
     void publishSwarmTrajs(bool startup_pub);

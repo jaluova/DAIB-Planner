@@ -4,15 +4,14 @@ project(daib_ego_bridge)
 add_compile_options(-std=c++14 -Wall -Wextra -Wpedantic)
 
 find_package(catkin REQUIRED COMPONENTS
+  daib_decision_msgs
   geometry_msgs
   nav_msgs
   roscpp
   std_msgs
 )
 
-catkin_package(
-  CATKIN_DEPENDS geometry_msgs nav_msgs roscpp std_msgs
-)
+catkin_package(CATKIN_DEPENDS daib_decision_msgs geometry_msgs nav_msgs roscpp std_msgs)
 
 include_directories(${catkin_INCLUDE_DIRS})
 

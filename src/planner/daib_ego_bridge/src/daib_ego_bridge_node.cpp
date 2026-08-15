@@ -4,6 +4,7 @@
 #include <string>
 
 #include <geometry_msgs/PoseStamped.h>
+#include <daib_decision_msgs/DaibBridgeStatus.h>
 #include <nav_msgs/Odometry.h>
 #include <ros/ros.h>
 #include <std_msgs/Bool.h>
@@ -34,6 +35,8 @@ public:
     accepted_generation_pub_ =
         nh_.advertise<std_msgs::UInt64>(accepted_generation_topic_, 1, true);
     state_pub_ = nh_.advertise<std_msgs::String>(state_topic_, 1, true);
+    decision_status_pub_ = nh_.advertise<daib_decision_msgs::DaibBridgeStatus>(
+        decision_status_topic_, 2);
     watchdog_timer_ = nh_.createWallTimer(
         ros::WallDuration(1.0 / watchdog_rate_hz_),
         &Bridge::watchdogCallback, this);
@@ -55,6 +58,7 @@ private:
   ros::Publisher planner_goal_pub_;
   ros::Publisher accepted_generation_pub_;
   ros::Publisher state_pub_;
+  ros::Publisher decision_status_pub_;
   ros::WallTimer watchdog_timer_;
 
   std::string explorer_goal_topic_ = "/daib_explorer/goal";
@@ -65,6 +69,7 @@ private:
   std::string accepted_generation_topic_ =
       "/daib_ego/accepted_generation";
   std::string state_topic_ = "/daib_ego/bridge_state";
+  std::string decision_status_topic_ = "/daib_decision/status/bridge";
   std::string expected_frame_ = "camera_init";
   double max_odom_age_s_ = 1.0;
   double max_ready_age_s_ = 2.5;
@@ -92,6 +97,9 @@ private:
   std::uint64_t latest_generation_ = 0;
   std::uint64_t accepted_generation_ = 0;
   std::string state_;
+  uint64_t decision_status_session_id_ = 0;
+  uint64_t decision_status_sequence_ = 0;
+  double decision_status_ttl_s_ = 1.5;
 
   void readParameters()
   {
@@ -109,6 +117,12 @@ private:
                       accepted_generation_topic_,
                       accepted_generation_topic_);
     private_nh_.param("topics/state", state_topic_, state_topic_);
+    private_nh_.param("topics/decision_status", decision_status_topic_,
+                      decision_status_topic_);
+    private_nh_.param("decision_status/ttl_s", decision_status_ttl_s_, 1.5);
+    decision_status_ttl_s_ = std::max(0.1, decision_status_ttl_s_);
+    decision_status_session_id_ =
+        static_cast<uint64_t>(ros::WallTime::now().toNSec());
     private_nh_.param("expected_frame", expected_frame_, expected_frame_);
     private_nh_.param("max_odom_age_s", max_odom_age_s_, max_odom_age_s_);
     private_nh_.param(
@@ -150,6 +164,55 @@ private:
     message.data = state;
     state_pub_.publish(message);
     ROS_INFO_STREAM("[ DAIB-EGO Bridge ] state=" << state);
+    publishDecisionStatus();
+  }
+
+  void publishDecisionStatus()
+  {
+    daib_decision_msgs::DaibBridgeStatus status;
+    status.common.header.stamp = ros::Time::now();
+    status.common.header.frame_id = expected_frame_;
+    status.common.source = daib_decision_msgs::DaibModuleStatus::SOURCE_BRIDGE;
+    status.common.session_id = decision_status_session_id_;
+    status.common.sequence = ++decision_status_sequence_;
+    status.common.ttl_s = static_cast<float>(decision_status_ttl_s_);
+    status.common.reason_code = state_;
+    status.common.reference_frame = expected_frame_;
+    status.pending_generation = have_pending_goal_ && have_latest_generation_
+        ? latest_generation_ : 0;
+    status.accepted_generation = accepted_generation_;
+    status.explorer_ready = explorerFresh();
+    status.odom_fresh = odomFresh();
+    status.local_state = state_;
+    if (state_ == "GOAL_FORWARDED")
+    {
+      status.state = daib_decision_msgs::DaibBridgeStatus::STATE_GOAL_FORWARDED;
+      status.common.state = daib_decision_msgs::DaibModuleStatus::STATE_READY;
+      status.common.health = daib_decision_msgs::DaibModuleStatus::HEALTH_OK;
+      status.common.fault_mask = daib_decision_msgs::DaibModuleStatus::FAULT_NONE;
+    }
+    else if (state_.find("REJECT") == 0)
+    {
+      status.state = daib_decision_msgs::DaibBridgeStatus::STATE_REJECTED;
+      status.common.state = daib_decision_msgs::DaibModuleStatus::STATE_DEGRADED;
+      status.common.health = daib_decision_msgs::DaibModuleStatus::HEALTH_DEGRADED;
+      status.common.fault_mask = daib_decision_msgs::DaibModuleStatus::FAULT_EXECUTION;
+    }
+    else if (state_ == "WAIT_ODOM")
+    {
+      status.state = daib_decision_msgs::DaibBridgeStatus::STATE_WAIT_ODOM;
+      status.common.state = daib_decision_msgs::DaibModuleStatus::STATE_STALE;
+      status.common.health = daib_decision_msgs::DaibModuleStatus::HEALTH_DEGRADED;
+      status.common.fault_mask = daib_decision_msgs::DaibModuleStatus::FAULT_INPUT_MISSING;
+    }
+    else
+    {
+      status.state = daib_decision_msgs::DaibBridgeStatus::STATE_WAIT_EXPLORER;
+      status.common.state = daib_decision_msgs::DaibModuleStatus::STATE_STALE;
+      status.common.health = daib_decision_msgs::DaibModuleStatus::HEALTH_DEGRADED;
+      status.common.fault_mask = daib_decision_msgs::DaibModuleStatus::FAULT_INPUT_MISSING;
+    }
+    decision_status_pub_.publish(status);
   }
 
   static double distance(const geometry_msgs::Point &a,
@@ -359,6 +422,7 @@ private:
     if (!explorerFresh()) publishState("WAIT_EXPLORER");
     else if (!odomFresh()) publishState("WAIT_ODOM");
     else if (have_pending_goal_) tryForward();
+    else publishDecisionStatus();
   }
 };
 

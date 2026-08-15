@@ -10,6 +10,10 @@ namespace ego_planner
   {
     current_wp_ = 0;
     exec_state_ = FSM_EXEC_STATE::INIT;
+    decision_status_session_id_ =
+        static_cast<uint64_t>(ros::WallTime::now().toNSec());
+    nh.param("decision_status/ttl_s", decision_status_ttl_s_, 1.5);
+    decision_status_ttl_s_ = std::max(0.1, decision_status_ttl_s_);
     next_plan_attempt_wall_time_ = ros::WallTime();
     have_target_ = false;
     have_odom_ = false;
@@ -91,6 +95,11 @@ namespace ego_planner
         << replan_from_odom_velocity_error_mps_ << " m/s");
 
     odom_sub_ = nh.subscribe("odom_world", 1, &EGOReplanFSM::odometryCallback, this);
+    accepted_generation_sub_ = nh.subscribe(
+        "/daib_ego/accepted_generation", 1,
+        &EGOReplanFSM::acceptedGenerationCallback, this);
+    decision_status_pub_ = nh.advertise<daib_decision_msgs::DaibPlannerStatus>(
+        "/daib_decision/status/planner", 2);
 
     if (planner_manager_->pp_.drone_id >= 1)
     {
@@ -524,6 +533,84 @@ namespace ego_planner
     cout << "[FSM]: state: " + state_str[int(exec_state_)] << endl;
   }
 
+  void EGOReplanFSM::acceptedGenerationCallback(
+      const std_msgs::UInt64ConstPtr &message)
+  {
+    active_generation_ = message->data;
+  }
+
+  void EGOReplanFSM::publishDecisionStatus()
+  {
+    daib_decision_msgs::DaibPlannerStatus status;
+    status.common.header.stamp = ros::Time::now();
+    status.common.header.frame_id = "camera_init";
+    status.common.source = daib_decision_msgs::DaibModuleStatus::SOURCE_PLANNER;
+    status.common.session_id = decision_status_session_id_;
+    status.common.sequence = ++decision_status_sequence_;
+    status.common.ttl_s = static_cast<float>(decision_status_ttl_s_);
+    status.active_generation = active_generation_;
+    status.consecutive_plan_failures = consecutive_plan_failures_;
+    status.tracking_error_m = 0.0f;
+    status.trajectory_valid = false;
+    if (planner_manager_ && have_odom_ && planner_manager_->local_data_.duration_ > 0.0)
+    {
+      const LocalTrajData &info = planner_manager_->local_data_;
+      double t_cur = (ros::Time::now() - info.start_time_).toSec();
+      t_cur = std::max(0.0, std::min(info.duration_, t_cur));
+      status.tracking_error_m = static_cast<float>(
+          (odom_pos_ - info.position_traj_.evaluateDeBoorT(t_cur)).norm());
+      status.trajectory_valid =
+          exec_state_ == EXEC_TRAJ || exec_state_ == REPLAN_TRAJ;
+    }
+    switch (exec_state_)
+    {
+    case INIT:
+      status.state = daib_decision_msgs::DaibPlannerStatus::STATE_INIT;
+      status.local_state = "INIT"; break;
+    case WAIT_TARGET:
+      status.state = daib_decision_msgs::DaibPlannerStatus::STATE_WAIT_TARGET;
+      status.local_state = "WAIT_TARGET"; break;
+    case GEN_NEW_TRAJ:
+    case SEQUENTIAL_START:
+      status.state = daib_decision_msgs::DaibPlannerStatus::STATE_PLANNING;
+      status.local_state = "PLANNING"; break;
+    case REPLAN_TRAJ:
+      status.state = daib_decision_msgs::DaibPlannerStatus::STATE_REPLANNING;
+      status.local_state = "REPLANNING"; break;
+    case EXEC_TRAJ:
+      status.state = daib_decision_msgs::DaibPlannerStatus::STATE_EXECUTING;
+      status.local_state = "EXECUTING"; break;
+    case EMERGENCY_STOP:
+      status.state = daib_decision_msgs::DaibPlannerStatus::STATE_EMERGENCY_STOP;
+      status.local_state = "EMERGENCY_STOP"; break;
+    }
+    status.failure_reason = consecutive_plan_failures_ > 0
+        ? "PLAN_FAILED" : "";
+    status.common.reason_code = status.local_state;
+    status.common.reference_frame = status.common.header.frame_id;
+    if (exec_state_ == EMERGENCY_STOP)
+    {
+      status.common.state = daib_decision_msgs::DaibModuleStatus::STATE_FAULT;
+      status.common.health = daib_decision_msgs::DaibModuleStatus::HEALTH_FAULT;
+      status.common.fault_mask = daib_decision_msgs::DaibModuleStatus::FAULT_EXECUTION;
+    }
+    else if (!have_odom_)
+    {
+      status.common.state = daib_decision_msgs::DaibModuleStatus::STATE_STALE;
+      status.common.health = daib_decision_msgs::DaibModuleStatus::HEALTH_DEGRADED;
+      status.common.fault_mask = daib_decision_msgs::DaibModuleStatus::FAULT_INPUT_MISSING;
+    }
+    else
+    {
+      status.common.state = daib_decision_msgs::DaibModuleStatus::STATE_READY;
+      status.common.health = daib_decision_msgs::DaibModuleStatus::HEALTH_OK;
+      status.common.fault_mask = consecutive_plan_failures_ > 0
+          ? daib_decision_msgs::DaibModuleStatus::FAULT_EXECUTION
+          : daib_decision_msgs::DaibModuleStatus::FAULT_NONE;
+    }
+    decision_status_pub_.publish(status);
+  }
+
   void EGOReplanFSM::execFSMCallback(const ros::TimerEvent &e)
   {
     exec_timer_.stop(); // To avoid blockage
@@ -585,6 +672,7 @@ namespace ego_planner
           bool success = planFromGlobalTraj(initial_plan_trials_);
           if (success)
           {
+            consecutive_plan_failures_ = 0;
             next_plan_attempt_wall_time_ = ros::WallTime();
             changeFSMExecState(EXEC_TRAJ, "FSM");
 
@@ -592,6 +680,7 @@ namespace ego_planner
           }
           else
           {
+            ++consecutive_plan_failures_;
             next_plan_attempt_wall_time_ =
                 ros::WallTime::now() +
                 ros::WallDuration(replan_failure_backoff_s_);
@@ -623,6 +712,7 @@ namespace ego_planner
       bool success = planFromGlobalTraj(initial_plan_trials_);
       if (success)
       {
+        consecutive_plan_failures_ = 0;
         next_plan_attempt_wall_time_ = ros::WallTime();
         changeFSMExecState(EXEC_TRAJ, "FSM");
         flag_escape_emergency_ = true;
@@ -630,6 +720,7 @@ namespace ego_planner
       }
       else
       {
+        ++consecutive_plan_failures_;
         next_plan_attempt_wall_time_ =
             ros::WallTime::now() +
             ros::WallDuration(replan_failure_backoff_s_);
@@ -646,12 +737,14 @@ namespace ego_planner
 
       if (planFromCurrentTraj(1))
       {
+        consecutive_plan_failures_ = 0;
         next_plan_attempt_wall_time_ = ros::WallTime();
         changeFSMExecState(EXEC_TRAJ, "FSM");
         publishSwarmTrajs(false);
       }
       else
       {
+        ++consecutive_plan_failures_;
         next_plan_attempt_wall_time_ =
             ros::WallTime::now() +
             ros::WallDuration(replan_failure_backoff_s_);
@@ -736,6 +829,7 @@ namespace ego_planner
 
     data_disp_.header.stamp = ros::Time::now();
     data_disp_pub_.publish(data_disp_);
+    publishDecisionStatus();
 
   force_return:;
     exec_timer_.start();
